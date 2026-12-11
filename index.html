@@ -1,0 +1,590 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Generalized Monty Hall</title>
+<meta name="claude:search" content="An interactive simulator for the generalized Monty Hall problem with n doors and a host who opens k empty doors. Choose the number of doors, doors opened and games, then watch a line chart of the running switch win rate settle toward the exact probability. A results table compares simulated stay and switch win rates with exact fractions. You can also play the game yourself: click a door, watch the host open empty doors, stay or switch, and track your own win rates on a scoreboard. A discrete math probability demo.">
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+<link href="https://fonts.googleapis.com/css2?family=Archivo:wght@400;600;800&display=swap" rel="stylesheet">
+<style>
+/* VOICE: a clear, classroom-ready probability demo; calm, exact, a little game-show.
+   IDEA: the scoreboard of a TV game show: doors, a running tally, the house odds.
+   PICTURE: the live chart of the switch win rate settling onto the exact dashed line.
+   COLOUR and TYPE: white stage, near-black ink, game-show red for switch, blue for stay; Archivo.
+   LAYOUT: modest title; controls left, chart right, results under the chart; stacks on phones. */
+:root{color-scheme:light dark;
+  --bg:light-dark(#ffffff,#11141b);--ink:light-dark(#15171d,#eef0f5);--muted:light-dark(#5a606e,#a5abb9);
+  --line:light-dark(#e2e4ea,#2b303c);--panel:light-dark(#f4f5f8,#191d26);
+  --red:light-dark(#d62839,#ff5d6b);--blue:light-dark(#2856c4,#7ea4ff);--focus:light-dark(#2856c4,#7ea4ff)}
+:root[data-theme=light]{color-scheme:light}:root[data-theme=dark]{color-scheme:dark}
+*{box-sizing:border-box;min-width:0}
+body{margin:0;background:var(--bg);color:var(--ink);font:16px/1.55 Archivo,system-ui,sans-serif;overflow-x:clip}
+h1,h2{font-weight:800;line-height:1.05;text-wrap:balance;margin:0}
+.band{padding:clamp(28px,4vw,64px) max(5vw,16px)}
+.wrap{max-width:1240px;margin:0 auto}
+.fig{position:relative;min-height:340px}.fig>canvas{position:absolute;inset:0;width:100%;height:100%}
+.muted{color:var(--muted)}
+@media (prefers-reduced-motion:reduce){*,*::before,*::after{animation:none!important;transition:none!important}}
+</style>
+</head>
+<body>
+
+<style>
+header{border-bottom:1px solid var(--line)}
+header h1{font-size:clamp(32px,5vw,48px)}
+header p{max-width:66ch;margin:12px 0 0}
+.doors{display:flex;gap:6px;margin-bottom:18px}
+.doors span{width:22px;height:32px;border-radius:4px 4px 0 0;background:var(--ink);opacity:.85}
+.doors span.open{background:none;border:2px solid var(--ink);opacity:.4}
+.doors span.prize{background:var(--red);opacity:1}
+nav{display:flex;flex-wrap:wrap;gap:8px 20px;margin-top:18px}
+nav a{color:var(--ink);font-weight:600}
+</style>
+<header class="band">
+  <div class="wrap">
+    <div class="doors" aria-hidden="true"><span></span><span class="open"></span><span class="prize"></span><span class="open"></span><span></span></div>
+    <h1>Generalized Monty Hall</h1>
+    <p>There are <i>n</i> doors and one prize. You pick a door, the host opens <i>k</i> empty doors, and then you either stay or switch to another unopened door. Is it better to switch?</p>
+    <nav><a href="#simulation">Simulation</a><a href="#play">Play it yourself</a></nav>
+  </div>
+</header>
+
+<style>
+.sim{display:grid;grid-template-columns:280px minmax(0,1fr);gap:clamp(20px,3vw,40px);margin-top:24px;align-items:start}
+@media(max-width:760px){.sim{grid-template-columns:minmax(0,1fr)}}
+h2{font-size:clamp(26px,3.4vw,36px)}
+form{display:grid;gap:20px;background:var(--panel);border-radius:12px;padding:20px}
+.field label{display:block;font-weight:600}
+.pair{display:flex;gap:12px;align-items:center;margin-top:6px}
+.pair input[type=range]{flex:1;accent-color:var(--red);height:44px}
+.pair input[type=number]{width:6.5em;font:inherit;font-size:16px;padding:8px 10px;border:1px solid var(--line);border-radius:8px;background:var(--bg);color:var(--ink);text-align:right}
+.hint{font-size:14px;color:var(--muted)}
+input:focus-visible,button:focus-visible{outline:3px solid var(--focus);outline-offset:2px}
+button{font:inherit;font-weight:800;font-size:18px;min-height:48px;border:0;border-radius:10px;background:var(--red);color:#fff;cursor:pointer}
+button:disabled{background:var(--line);color:var(--muted);cursor:not-allowed}
+.msg{min-height:1.5em;margin:-8px 0 0;font-size:15px;font-weight:600;color:var(--red)}
+.empty[hidden]{display:none}
+.empty{position:absolute;inset:0;display:grid;place-items:center;text-align:center;padding:24px;color:var(--muted);pointer-events:none}
+.status{font-size:15px;color:var(--muted);margin:10px 0 0}
+table{width:100%;border-collapse:collapse;margin-top:18px;font-variant-numeric:tabular-nums}
+th,td{padding:10px 8px;border-bottom:1px solid var(--line);text-align:right;vertical-align:top}
+th:first-child{text-align:left;white-space:nowrap}
+thead th{font-size:14px;color:var(--muted);font-weight:600}
+td b{font-size:20px}
+td small,th small{display:block;color:var(--muted);font-weight:400;font-size:13px}
+td small{white-space:nowrap}
+@media(max-width:600px){th,td{padding:10px 4px}td b{font-size:18px}}
+.key{display:inline-block;width:12px;height:12px;border-radius:3px;margin-right:8px;vertical-align:-1px}
+</style>
+<section class="band" id="simulation">
+  <div class="wrap">
+    <h2>Simulation</h2>
+    <p class="muted">Play many games at once and watch the switch win rate settle onto the exact answer.</p>
+    <div class="sim">
+      <form id="simForm" novalidate>
+        <div class="field">
+          <label for="nNum">Doors, <i>n</i></label>
+          <div class="pair"><input type="range" id="nRange" min="2" max="100" step="1" value="3" aria-label="Doors slider"><input type="number" id="nNum" min="2" max="100" step="1" value="3" inputmode="numeric"></div>
+          <div class="hint">2 to 100</div>
+        </div>
+        <div class="field">
+          <label for="kNum">Doors the host opens, <i>k</i></label>
+          <div class="pair"><input type="range" id="kRange" min="0" max="1" step="1" value="1" aria-label="Doors opened slider"><input type="number" id="kNum" min="0" max="1" step="1" value="1" inputmode="numeric"></div>
+          <div class="hint" id="kHint">0 to n − 2 = 1</div>
+        </div>
+        <div class="field">
+          <label for="tNum">Games, <i>T</i></label>
+          <div class="pair"><input type="range" id="tRange" min="0" max="100000" step="1" value="10000" aria-label="Games slider"><input type="number" id="tNum" min="0" max="100000" step="1" value="10000" inputmode="numeric"></div>
+          <div class="hint">0 to 100,000</div>
+        </div>
+        <p class="msg" id="msg" role="alert"></p>
+        <button type="submit" id="run">Run</button>
+      </form>
+
+      <div>
+        <div class="fig"><canvas id="chart" aria-label="Running switch win rate"></canvas><div class="empty" id="empty">Press Run to play the games.</div></div>
+        <p class="status" id="status" aria-live="polite"></p>
+        <table>
+          <thead><tr><th>Strategy</th><th>Simulated<small id="simHead">wins</small></th><th>Exact<small id="exHead">expected wins</small></th></tr></thead>
+          <tbody>
+            <tr><th scope="row"><span class="key" style="background:var(--blue)"></span>Stay<small>1 / n</small></th>
+                <td><b id="simStayWins">—</b><small id="simStayRate">&nbsp;</small></td>
+                <td><b id="exStayWins">—</b><small id="exStayRate"></small></td></tr>
+            <tr><th scope="row"><span class="key" style="background:var(--red)"></span>Switch<small>(n − 1) / (n(n − k − 1))</small></th>
+                <td><b id="simSwitchWins">—</b><small id="simSwitchRate">&nbsp;</small></td>
+                <td><b id="exSwitchWins">—</b><small id="exSwitchRate"></small></td></tr>
+          </tbody>
+        </table>
+      </div>
+    </div>
+  </div>
+</section>
+
+<style>
+#play{background:var(--panel);border-top:1px solid var(--line);--gold:light-dark(#d99a00,#ffc93c)}
+#play form{background:var(--bg)}
+.step{font-size:18px;font-weight:600;min-height:3.2em;margin:0 0 16px}
+.step.won{color:var(--blue)}.step.lost{color:var(--red)}
+.doorgrid{display:flex;flex-wrap:wrap;gap:12px}
+.door{position:relative;width:min(var(--dw),21vw);aspect-ratio:2/3;padding:0;min-height:0;border-radius:6px 6px 2px 2px;background:none;cursor:pointer}
+.door:disabled{background:none;cursor:default}
+.door .inside{position:absolute;inset:0;border-radius:inherit;background:light-dark(#2b303c,#05070a);display:grid;place-items:center}
+.door .inside svg{width:60%;fill:var(--gold)}
+.door .leaf{position:absolute;inset:0;border-radius:inherit;background:var(--ink);color:var(--bg);display:grid;place-items:start center;padding-top:22%;
+  font-weight:800;font-size:clamp(11px,calc(var(--dw)*.3),32px);transform-origin:left;transition:transform .45s ease,translate .15s}
+.door .leaf::after{content:"";position:absolute;right:10%;top:56%;width:8%;aspect-ratio:1;border-radius:50%;background:var(--bg);opacity:.6}
+.door:not(:disabled):hover .leaf{translate:0 -3px}
+.door.open .leaf{transform:scaleX(.12);color:transparent}
+.door.open .leaf::after{opacity:0}
+.door.mine{outline:3px solid var(--red);outline-offset:3px}
+.door.mine:focus-visible{outline-color:var(--focus)}
+.legend{font-size:14px;color:var(--muted);margin:14px 0 0}
+.legend span{display:inline-block;width:12px;height:12px;border:3px solid var(--red);border-radius:3px;vertical-align:-1px;margin-right:6px}
+.actions{display:flex;flex-wrap:wrap;gap:12px;margin-top:20px}
+.actions button{padding:0 22px}
+button.alt{background:var(--ink);color:var(--bg)}
+button.ghost{background:none;border:1px solid var(--line);color:var(--ink);font-weight:600;font-size:16px;padding:0 18px}
+button.ghost:disabled{color:var(--muted)}
+.score{display:flex;flex-wrap:wrap;gap:8px 20px;align-items:center;justify-content:space-between;margin-top:32px}
+.score p{margin:0;font-size:17px}
+</style>
+<section class="band" id="play">
+  <div class="wrap">
+    <h2>Play it yourself</h2>
+    <p class="muted">Pick a door, watch the host open empty ones, then decide: stay or switch?</p>
+    <div class="sim">
+      <form id="playForm" novalidate>
+        <div class="field">
+          <label for="pnNum">Doors, <i>n</i></label>
+          <div class="pair"><input type="range" id="pnRange" min="2" max="100" step="1" value="3" aria-label="Doors slider"><input type="number" id="pnNum" min="2" max="100" step="1" value="3" inputmode="numeric"></div>
+          <div class="hint">2 to 100</div>
+        </div>
+        <div class="field">
+          <label for="pkNum">Doors the host opens, <i>k</i></label>
+          <div class="pair"><input type="range" id="pkRange" min="0" max="1" step="1" value="1" aria-label="Doors opened slider"><input type="number" id="pkNum" min="0" max="1" step="1" value="1" inputmode="numeric"></div>
+          <div class="hint" id="pkHint">0 to n − 2 = 1</div>
+        </div>
+        <p class="hint">Changing n or k starts a new game and a new scoreboard, because the exact odds change.</p>
+        <p class="msg" id="pMsg" role="alert"></p>
+      </form>
+
+      <div>
+        <p class="step" id="stepText" aria-live="polite"></p>
+        <div class="doorgrid" id="doorGrid"></div>
+        <p class="legend"><span></span>Your door</p>
+        <div class="actions">
+          <button type="button" id="stayBtn" hidden>Stay</button>
+          <button type="button" id="againBtn" class="alt" hidden>Play again</button>
+        </div>
+
+        <div class="score">
+          <p>Games played: <b id="gamesPlayed">0</b></p>
+          <button type="button" id="resetBtn" class="ghost" disabled>Reset scoreboard</button>
+        </div>
+        <table>
+          <thead><tr><th>Strategy</th><th>Your wins<small>of games played this way</small></th><th>Exact<small>expected wins</small></th></tr></thead>
+          <tbody>
+            <tr><th scope="row"><span class="key" style="background:var(--blue)"></span>Stay</th>
+                <td><b id="myStayWins">—</b><small id="myStayRate">no games yet</small></td>
+                <td><b id="pxStayWins">—</b><small id="pxStayRate"></small></td></tr>
+            <tr><th scope="row"><span class="key" style="background:var(--red)"></span>Switch</th>
+                <td><b id="mySwitchWins">—</b><small id="mySwitchRate">no games yet</small></td>
+                <td><b id="pxSwitchWins">—</b><small id="pxSwitchRate"></small></td></tr>
+          </tbody>
+        </table>
+      </div>
+    </div>
+  </div>
+</section>
+
+<script src="monty-math.js"></script>
+<script src="https://cdn.jsdelivr.net/npm/chart.js@4.4.1/dist/chart.umd.js"></script>
+<script>
+{
+  const ANIMATION_MS = 2000;
+  const $ = id => document.getElementById(id);
+  const fmt = x => x.toLocaleString("en-US");
+
+  // Each input is a slider + number box kept in sync.
+  const inputs = {
+    n: { range: $("nRange"), box: $("nNum"), min: 2, max: 100 },
+    k: { range: $("kRange"), box: $("kNum"), min: 0, max: 1 },
+    T: { range: $("tRange"), box: $("tNum"), min: 0, max: 100000 },
+  };
+
+  // Whole number from a box, or NaN if the text isn't one.
+  function readWhole(box) {
+    const s = box.value.trim();
+    return /^\d+$/.test(s) ? Number(s) : NaN;
+  }
+  const inRange = (v, f) => Number.isInteger(v) && v >= f.min && v <= f.max;
+
+  // Reads all three inputs; returns the values and the first problem found, if any.
+  function readInputs() {
+    const n = readWhole(inputs.n.box), k = readWhole(inputs.k.box), T = readWhole(inputs.T.box);
+    let problem = "";
+    if (!inRange(n, inputs.n)) problem = "Doors must be a whole number from 2 to 100.";
+    else if (!inRange(k, inputs.k)) problem = `Doors opened must be a whole number from 0 to n − 2 = ${n - 2}.`;
+    else if (!inRange(T, inputs.T)) problem = "Games must be a whole number from 0 to 100,000.";
+    else if (T === 0) problem = "Choose at least 1 game";
+    return { n, k, T, problem, nkValid: inRange(n, inputs.n) && inRange(k, inputs.k) };
+  }
+
+  // k's maximum follows n − 2.
+  function updateKMax(n) {
+    inputs.k.max = n - 2;
+    inputs.k.range.max = inputs.k.box.max = n - 2;
+    $("kHint").textContent = `0 to n − 2 = ${n - 2}`;
+    if (readWhole(inputs.k.box) > n - 2) inputs.k.box.value = inputs.k.range.value = n - 2;
+  }
+
+  // ---- Chart -------------------------------------------------------------
+  const hasChart = typeof Chart !== "undefined";
+  const probe = document.createElement("span");
+  probe.hidden = true;
+  document.body.append(probe);
+  function color(name) { probe.style.color = `var(${name})`; return getComputedStyle(probe).color; }
+
+  let chart = null;
+  if (hasChart) {
+    chart = new Chart($("chart"), {
+      type: "line",
+      data: { datasets: [
+        { label: "Simulated switch win rate", data: [], borderWidth: 2.5, pointRadius: 0, tension: 0, order: 2 },
+        { label: "Exact P(switch)", data: [], borderWidth: 1.5, borderDash: [7, 6], pointRadius: 0, order: 1 },
+      ] },
+      options: {
+        animation: false, parsing: false, responsive: true, maintainAspectRatio: false,
+        interaction: { mode: "nearest", axis: "x", intersect: false },
+        scales: {
+          x: { type: "linear", min: 0, max: 10000, title: { display: true, text: "Games played" },
+               ticks: { callback: v => fmt(v), maxTicksLimit: 6 } },
+          y: { min: 0, max: 1, title: { display: true, text: "Switch win rate" } },
+        },
+        plugins: {
+          legend: { position: "bottom", labels: { boxWidth: 24, boxHeight: 2 } },
+          tooltip: { callbacks: {
+            title: items => `After ${fmt(items[0].parsed.x)} games`,
+            label: item => `${item.dataset.label}: ${item.parsed.y.toFixed(4)}`,
+          } },
+        },
+      },
+    });
+  } else {
+    $("empty").textContent = "The chart library couldn't load. The results table below still works.";
+  }
+
+  function applyColors() {
+    if (!chart) return;
+    const ink = color("--ink"), muted = color("--muted"), line = color("--line"), red = color("--red");
+    Chart.defaults.font.family = "Archivo, system-ui, sans-serif";
+    Chart.defaults.color = muted;
+    const [sim, exact] = chart.data.datasets;
+    sim.borderColor = sim.pointBackgroundColor = red;
+    exact.borderColor = ink;
+    for (const axis of Object.values(chart.options.scales)) axis.grid = { color: line };
+    chart.update("none");
+  }
+  applyColors();
+  new MutationObserver(applyColors).observe(document.documentElement, { attributes: true, attributeFilter: ["data-theme"] });
+  matchMedia("(prefers-color-scheme: dark)").addEventListener("change", applyColors);
+
+  // Dashed exact line across the whole x range; empty simulated line.
+  function resetChart(n, k, T) {
+    if (!chart) return;
+    const p = pSwitch(n, k).decimal;
+    chart.options.scales.x.max = T;
+    chart.data.datasets[0].data = [];
+    chart.data.datasets[1].data = [{ x: 0, y: p }, { x: T, y: p }];
+    chart.update("none");
+  }
+
+  // ---- Results table -----------------------------------------------------
+  // Expected wins in T games = T · numerator / denominator: shown exactly when
+  // it's a whole number, otherwise rounded to 1 decimal with "≈".
+  function expectedWins(p, T) {
+    const value = (T * p.numerator) / p.denominator;
+    if ((T * p.numerator) % p.denominator === 0) return fmt(value);
+    return "≈ " + value.toLocaleString("en-US", { minimumFractionDigits: 1, maximumFractionDigits: 1 });
+  }
+  // Both columns: wins in T games on top (T is in the headers), proportion underneath.
+  function showExact(n, k, T) {
+    $("simHead").textContent = T ? `wins of ${fmt(T)}` : "wins";
+    $("exHead").textContent = T ? `expected wins of ${fmt(T)}` : "expected wins";
+    const rows = { Stay: pStay(n), Switch: pSwitch(n, k) };
+    for (const [name, p] of Object.entries(rows)) {
+      $(`ex${name}Wins`).textContent = T ? expectedWins(p, T) : "—";
+      $(`ex${name}Rate`).textContent = `${p.decimal.toFixed(4)} = ${p.numerator}/${p.denominator}`;
+    }
+  }
+  function showSimulated(r) {
+    $("simStayWins").textContent = r ? fmt(r.stayWins) : "—";
+    $("simSwitchWins").textContent = r ? fmt(r.switchWins) : "—";
+    $("simStayRate").textContent = r ? r.stayRate.toFixed(4) : " ";
+    $("simSwitchRate").textContent = r ? r.switchRate.toFixed(4) : " ";
+  }
+
+  // ---- Inputs changed: validate, clear old results, preview exact values --
+  let frame = 0;
+  function onInputsChanged() {
+    cancelAnimationFrame(frame);
+    const v = readInputs();
+    $("run").disabled = Boolean(v.problem);
+    $("msg").textContent = v.problem;
+    showSimulated(null);
+    $("empty").hidden = false;
+    if (v.nkValid) {
+      const T = inRange(v.T, inputs.T) && v.T > 0 ? v.T : 0;
+      showExact(v.n, v.k, T);
+      resetChart(v.n, v.k, T || 10000);
+    }
+    $("status").textContent = "";
+  }
+
+  for (const [name, f] of Object.entries(inputs)) {
+    f.range.addEventListener("input", () => {
+      f.box.value = f.range.value;
+      if (name === "n") updateKMax(Number(f.range.value));
+      onInputsChanged();
+    });
+    f.box.addEventListener("input", () => {
+      const v = readWhole(f.box);
+      if (inRange(v, f)) f.range.value = v;
+      if (name === "n" && inRange(v, f)) updateKMax(v);
+      onInputsChanged();
+    });
+  }
+
+  // ---- Run: one call to runTrials, then grow the line over ~2 s ----------
+  function animate(history, done) {
+    const points = history.map(h => ({ x: h.games, y: h.switchRate }));
+    chart.data.datasets[0].pointRadius = points.length <= 30 ? 3 : 0;
+    const reduce = matchMedia("(prefers-reduced-motion: reduce)").matches;
+    const start = performance.now();
+    function step(now) {
+      const t = reduce ? 1 : Math.min(1, (now - start) / ANIMATION_MS);
+      chart.data.datasets[0].data = points.slice(0, Math.max(1, Math.ceil(t * points.length)));
+      chart.update("none");
+      if (t < 1) frame = requestAnimationFrame(step);
+      else done();
+    }
+    frame = requestAnimationFrame(step);
+  }
+
+  $("simForm").addEventListener("submit", e => {
+    e.preventDefault();
+    const v = readInputs();
+    if (v.problem) return;
+    cancelAnimationFrame(frame);
+    showSimulated(null);
+    $("status").textContent = `Playing ${fmt(v.T)} games…`;
+
+    // Let the status paint before the (synchronous) simulation runs.
+    setTimeout(() => {
+      let result;
+      try {
+        result = runTrials(v.n, v.k, v.T);
+      } catch (err) {
+        $("msg").textContent = err.message;
+        $("status").textContent = "";
+        return;
+      }
+      const finish = () => {
+        showSimulated(result);
+        $("status").textContent = `${fmt(v.T)} games with n = ${v.n} doors and k = ${v.k} opened.`;
+      };
+      resetChart(v.n, v.k, v.T);
+      $("empty").hidden = hasChart;
+      if (chart) animate(result.history, finish); else finish();
+    }, 20);
+  });
+
+  onInputsChanged();
+
+  // =======================================================================
+  // Play it yourself
+  // =======================================================================
+  const STAR = '<svg viewBox="0 0 24 24" aria-hidden="true"><path d="M12 2l2.9 6.6 7.1.6-5.4 4.7 1.6 7L12 17.3 5.8 20.9l1.6-7L2 9.2l7.1-.6z"/></svg>';
+  const pInputs = {
+    n: { range: $("pnRange"), box: $("pnNum"), min: 2, max: 100 },
+    k: { range: $("pkRange"), box: $("pkNum"), min: 0, max: 1 },
+  };
+
+  // One game: phase goes "pick" → "decide" → "done". The prize stays out of
+  // the page until the reveal.
+  const game = { n: 3, k: 1, prize: 0, pick: null, opened: [], final: null, phase: "pick" };
+  const score = { stayGames: 0, stayWins: 0, switchGames: 0, switchWins: 0 };
+  let doors = [];
+
+  const plural = (x, word) => `${x} ${word}${x === 1 ? "" : "s"}`;
+
+  // Door size shrinks as n grows, so up to 100 doors fit.
+  function doorWidth(n) {
+    return n <= 4 ? 110 : n <= 8 ? 84 : n <= 20 ? 60 : 46;
+  }
+
+  function newGame() {
+    game.prize = randInt(game.n);
+    game.pick = null;
+    game.opened = [];
+    game.final = null;
+    game.phase = "pick";
+
+    const grid = $("doorGrid");
+    grid.style.setProperty("--dw", doorWidth(game.n) + "px");
+    grid.innerHTML = Array.from({ length: game.n }, (_, d) =>
+      `<button type="button" class="door" data-door="${d}" aria-label="Door ${d + 1}">` +
+      `<span class="inside"></span><span class="leaf">${d + 1}</span></button>`
+    ).join("");
+    doors = [...grid.children];
+
+    $("stepText").className = "step";
+    $("stepText").textContent = "Step 1: pick a door.";
+    $("stayBtn").hidden = true;
+    $("againBtn").hidden = true;
+    updateDoors();
+  }
+
+  // Opens doors (with a short stagger, capped at ~0.8 s in total).
+  function openDoors(list) {
+    const gap = list.length ? Math.min(120, 800 / list.length) : 0;
+    list.forEach((d, i) => {
+      doors[d].querySelector(".leaf").style.transitionDelay = `${Math.round(i * gap)}ms`;
+      doors[d].classList.add("open");
+    });
+  }
+
+  // Which doors can be clicked, and how each is labelled, for the current phase.
+  function updateDoors() {
+    doors.forEach((el, d) => {
+      const isOpened = game.opened.includes(d);
+      const mine = d === (game.final ?? game.pick);
+      el.classList.toggle("mine", mine);
+      el.disabled = game.phase === "done" || (game.phase === "decide" && (d === game.pick || isOpened));
+      let label = `Door ${d + 1}`;
+      if (mine) label += ", your door";
+      if (isOpened) label += ", opened by the host, empty";
+      if (game.phase === "done") label += d === game.prize ? ", prize" : ", empty";
+      el.setAttribute("aria-label", label);
+    });
+  }
+
+  function onDoorClick(d) {
+    if (game.phase === "pick") {
+      // Step 1 → 2: the player picks, the host opens k empty doors.
+      game.pick = d;
+      game.opened = hostOpens(game.n, game.k, game.prize, game.pick);
+      game.phase = "decide";
+      openDoors(game.opened);
+      const others = game.n - 1 - game.k;
+      $("stepText").textContent =
+        (game.k ? `The host opened ${plural(game.k, "door")}: all empty. ` : "The host opened no doors. ") +
+        `Step 3: stay with door ${d + 1}, or click ${others === 1 ? "the other closed door" : "one of the other closed doors"} to switch.`;
+      $("stayBtn").textContent = `Stay with door ${d + 1}`;
+      $("stayBtn").hidden = false;
+      updateDoors();
+    } else if (game.phase === "decide" && d !== game.pick && !game.opened.includes(d)) {
+      finish(d, "switch");
+    }
+  }
+
+  // Reveal every door, say whether the player won, and score the game.
+  function finish(choice, strategy) {
+    game.final = choice;
+    game.phase = "done";
+    const won = choice === game.prize;
+
+    if (strategy === "stay") { score.stayGames++; if (won) score.stayWins++; }
+    else { score.switchGames++; if (won) score.switchWins++; }
+
+    doors[game.prize].querySelector(".inside").innerHTML = STAR;
+    doors.forEach(el => (el.querySelector(".leaf").style.transitionDelay = "0ms"));
+    openDoors(doors.map((_, d) => d).filter(d => !game.opened.includes(d)));
+
+    const verb = strategy === "stay" ? `stayed with door ${choice + 1}` : `switched to door ${choice + 1}`;
+    $("stepText").className = `step ${won ? "won" : "lost"}`;
+    $("stepText").textContent = won
+      ? `You ${verb} and won!`
+      : `You ${verb} and lost. The prize was behind door ${game.prize + 1}.`;
+    $("stayBtn").hidden = true;
+    $("againBtn").hidden = false;
+    $("againBtn").focus({ preventScroll: true });
+    updateDoors();
+    showScore();
+  }
+
+  // Scoreboard: your wins of the games played each way, next to the exact
+  // probability scaled to the same number of games (same layout as above).
+  function showScore() {
+    $("gamesPlayed").textContent = fmt(score.stayGames + score.switchGames);
+    $("resetBtn").disabled = score.stayGames + score.switchGames === 0;
+    const rows = {
+      Stay: { games: score.stayGames, wins: score.stayWins, p: pStay(game.n) },
+      Switch: { games: score.switchGames, wins: score.switchWins, p: pSwitch(game.n, game.k) },
+    };
+    for (const [name, r] of Object.entries(rows)) {
+      $(`my${name}Wins`).textContent = r.games ? `${fmt(r.wins)} of ${fmt(r.games)}` : "—";
+      $(`my${name}Rate`).textContent = r.games ? (r.wins / r.games).toFixed(4) : "no games yet";
+      $(`px${name}Wins`).textContent = r.games ? `${expectedWins(r.p, r.games)} of ${fmt(r.games)}` : "—";
+      $(`px${name}Rate`).textContent = `${r.p.decimal.toFixed(4)} = ${r.p.numerator}/${r.p.denominator}`;
+    }
+  }
+
+  function resetScore() {
+    Object.keys(score).forEach(key => (score[key] = 0));
+    showScore();
+  }
+
+  // n and k inputs: when both are valid, start a fresh game and scoreboard.
+  function onPlayInputsChanged() {
+    const n = readWhole(pInputs.n.box), k = readWhole(pInputs.k.box);
+    let problem = "";
+    if (!inRange(n, pInputs.n)) problem = "Doors must be a whole number from 2 to 100.";
+    else if (!inRange(k, pInputs.k)) problem = `Doors opened must be a whole number from 0 to n − 2 = ${n - 2}.`;
+    $("pMsg").textContent = problem;
+    if (problem || (n === game.n && k === game.k && doors.length)) return;
+    game.n = n;
+    game.k = k;
+    resetScore();
+    newGame();
+  }
+
+  function updatePlayKMax(n) {
+    pInputs.k.max = n - 2;
+    pInputs.k.range.max = pInputs.k.box.max = n - 2;
+    $("pkHint").textContent = `0 to n − 2 = ${n - 2}`;
+    if (readWhole(pInputs.k.box) > n - 2) pInputs.k.box.value = pInputs.k.range.value = n - 2;
+  }
+
+  for (const [name, f] of Object.entries(pInputs)) {
+    f.range.addEventListener("input", () => {
+      f.box.value = f.range.value;
+      if (name === "n") updatePlayKMax(Number(f.range.value));
+      onPlayInputsChanged();
+    });
+    f.box.addEventListener("input", () => {
+      const v = readWhole(f.box);
+      if (inRange(v, f)) {
+        f.range.value = v;
+        if (name === "n") updatePlayKMax(v);
+      }
+      onPlayInputsChanged();
+    });
+  }
+  $("playForm").addEventListener("submit", e => e.preventDefault());
+
+  $("doorGrid").addEventListener("click", e => {
+    const el = e.target.closest(".door");
+    if (el && !el.disabled) onDoorClick(Number(el.dataset.door));
+  });
+  $("stayBtn").addEventListener("click", () => finish(game.pick, "stay"));
+  $("againBtn").addEventListener("click", newGame);
+  $("resetBtn").addEventListener("click", resetScore);
+
+  onPlayInputsChanged();
+}
+</script>
+</body>
+</html>
